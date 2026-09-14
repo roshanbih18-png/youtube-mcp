@@ -1,0 +1,15 @@
+{
+  "name": "youtube-mcp",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-09-01",
+  // Provisioned automatically by the Deploy to Cloudflare button.
+  // For manual deploys: `wrangler kv namespace create TOKENS` and paste the id.
+  "kv_namespaces": [{ "binding": "TOKENS", "id": "05fb1fe0fa6e4da9a431cbdb5566450f" }],
+  "vars": {
+    // Your Google OAuth client id (see README, step 1)
+    "GOOGLE_CLIENT_ID": "208892197163-d5iunsta4epg6843m6180u5arv1sfn45.apps.googleusercontent.com"
+  }
+  // Secrets (set during the deploy flow, or via `wrangler secret put`):
+  //   GOOGLE_CLIENT_SECRET - from the same OAuth client
+  //   MCP_PATH_TOKEN       - random URL secret, e.g. `openssl rand -hex 24`
+}
