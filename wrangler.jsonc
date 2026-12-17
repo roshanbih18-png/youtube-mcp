@@ -1,5 +1,5 @@
 {
-  "name": "youtube-mcp",
+  "name": "youtube-mcp-roshan",
   "main": "src/worker.ts",
   "compatibility_date": "2026-09-01",
   // Provisioned automatically by the Deploy to Cloudflare button.
