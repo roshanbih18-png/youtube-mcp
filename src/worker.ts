@@ -48,11 +48,18 @@ export default {
             `OAuth error: ${url.searchParams.get("error") ?? "missing code"}`,
             { status: 400 },
           );
-        await oauth.exchangeCode(code);
-        return new Response(
-          "YouTube account connected. You can close this tab.",
-          { headers: { "Content-Type": "text/plain; charset=utf-8" } },
-        );
+                try {
+          await oauth.exchangeCode(code);
+          return new Response(
+            "YouTube account connected. You can close this tab.",
+            { headers: { "Content-Type": "text/plain; charset=utf-8" } },
+          );
+        } catch {
+          return new Response(
+            "OAuth callback failed. Check Worker logs for details.",
+            { status: 500 },
+          );
+        }
       }
 
       case url.pathname === `/mcp/${env.MCP_PATH_TOKEN}`: {
