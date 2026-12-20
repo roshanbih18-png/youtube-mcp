@@ -8,7 +8,9 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   const raw = await store.get(key);
   if (!raw) return json({ error: "This upload link has expired or was already used. Create a new one in Claude." }, 410);
   let session = JSON.parse(raw) as UploadSession;
-  if (Date.now() - session.createdAt > 60 * 60 * 1000) { await store.delete(key); return json({ error: "Upload link expired." }, 410); }
+  const sessionLifetime = session.completedAt ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+  if (Date.now() - session.createdAt > sessionLifetime) { await store.delete(key); return json({ error: "Upload link expired." }, 410); }
+  if (session.videoId && request.method === "PUT") return json({ complete: true, nextOffset: session.totalBytes, videoId: session.videoId, url: session.videoUrl });
   if (request.method === "GET") return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes, complete: Boolean(session.videoId), videoId: session.videoId, url: session.videoUrl });
   if (request.method === "POST" && new URL(request.url).pathname.endsWith("/start")) {
     if (session.uploadUrl) return json({ error: "Upload has already started." }, 409);
