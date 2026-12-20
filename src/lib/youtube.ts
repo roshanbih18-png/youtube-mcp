@@ -53,6 +53,25 @@ export class YouTubeClient {
     return location;
   }
 
+  async getVideoUploadOffset(uploadUrl: string, total: number): Promise<{ complete: boolean; nextOffset: number; video?: any }> {
+    const res = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${await this.getToken()}`,
+        "Content-Length": "0",
+        "Content-Range": `bytes */${total}`,
+      },
+    });
+    if (res.status === 308) {
+      const range = res.headers.get("Range");
+      const match = range?.match(/bytes=0-(\\d+)/);
+      return { complete: false, nextOffset: match ? Number(match[1]) + 1 : 0 };
+    }
+    if (res.status === 200 || res.status === 201) return { complete: true, nextOffset: total, video: await res.json() };
+    await parseResponse(res);
+    throw new Error("Could not resume the YouTube upload session.");
+  }
+
   async uploadVideoChunk(uploadUrl: string, bytes: Uint8Array, start: number, total: number, contentType: string): Promise<{ complete: boolean; nextOffset: number; video?: any }> {
     const end = start + bytes.byteLength - 1;
     const res = await fetch(uploadUrl, {
