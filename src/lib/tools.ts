@@ -51,9 +51,6 @@ async function updateVideoFields(
   if (fields.privacy && fields.privacy !== "private") {
     throw new Error("Public or unlisted publishing is blocked here. Use approve_video_publish only after the channel owner explicitly approves this specific video.");
   }
-  if (fields.privacy && fields.privacy !== "private") {
-    throw new Error("Public or unlisted publishing is blocked here. Use approve_video_publish only after the channel owner explicitly approves this specific video.");
-  }
   const snippet = {
     ...v.snippet,
     title: fields.title ?? v.snippet.title,
