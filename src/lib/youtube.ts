@@ -32,6 +32,48 @@ export class YouTubeClient {
     return this.request("GET", buildUrl(ANALYTICS_BASE, "reports", query));
   }
 
+  async beginVideoUpload(metadata: { title: string; description: string; tags?: string[]; categoryId: string }, totalBytes: number, contentType: string): Promise<string> {
+    const url = buildUrl(UPLOAD_BASE, "videos", { uploadType: "resumable", part: "snippet,status", notifySubscribers: "false" });
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${await this.getToken()}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Length": String(totalBytes),
+        "X-Upload-Content-Type": contentType,
+      },
+      body: JSON.stringify({
+        snippet: { title: metadata.title, description: metadata.description, tags: metadata.tags ?? [], categoryId: metadata.categoryId },
+        status: { privacyStatus: "private", selfDeclaredMadeForKids: false },
+      }),
+    });
+    if (!res.ok) await parseResponse(res);
+    const location = res.headers.get("Location");
+    if (!location || !location.startsWith("https://www.googleapis.com/upload/youtube/v3/")) throw new Error("YouTube did not return a valid resumable upload URL.");
+    return location;
+  }
+
+  async uploadVideoChunk(uploadUrl: string, bytes: Uint8Array, start: number, total: number, contentType: string): Promise<{ complete: boolean; nextOffset: number; video?: any }> {
+    const end = start + bytes.byteLength - 1;
+    const res = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${await this.getToken()}`,
+        "Content-Type": contentType,
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+      },
+      body: bytes,
+    });
+    if (res.status === 308) {
+      const range = res.headers.get("Range");
+      const match = range?.match(/bytes=0-(\\d+)/);
+      return { complete: false, nextOffset: match ? Number(match[1]) + 1 : 0 };
+    }
+    if (res.status === 200 || res.status === 201) return { complete: true, nextOffset: total, video: await res.json() };
+    await parseResponse(res);
+    throw new Error("Unexpected response from YouTube during video upload.");
+  }
+
   async setThumbnail(
     videoId: string,
     bytes: Uint8Array | ArrayBuffer,
