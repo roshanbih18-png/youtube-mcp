@@ -64,7 +64,7 @@ export class YouTubeClient {
     });
     if (res.status === 308) {
       const range = res.headers.get("Range");
-      const match = range?.match(/bytes=0-(\\d+)/);
+      const match = range?.match(/bytes=0-(\d+)/);
       return { complete: false, nextOffset: match ? Number(match[1]) + 1 : 0 };
     }
     if (res.status === 200 || res.status === 201) return { complete: true, nextOffset: total, video: await res.json() };
