@@ -63,8 +63,7 @@ describe("upload API safety and resumability", () => {
     const store = new MemoryStore();
     store.values.set("upload:" + token, JSON.stringify(session({ uploadUrl: "https://www.googleapis.com/upload/youtube/v3/session", totalBytes: 262144, contentType: "video/mp4", nextOffset: 0 })));
     const yt = { uploadVideoChunk: async () => ({ complete: true, nextOffset: 262144, video: {} }) } as unknown as YouTubeClient;
-    const response = await handleUploadApi(new Request("https://worker.test/upload-api/" + token, { method: "PUT", headers: { "Content-Range": "bytes 0-262143/262144" }, body: new Uint8Array(262144) }), token, store, yt);
-    expect(response.status).toBe(500);
+    await expect(handleUploadApi(new Request("https://worker.test/upload-api/" + token, { method: "PUT", headers: { "Content-Range": "bytes 0-262143/262144" }, body: new Uint8Array(262144) }), token, store, yt)).rejects.toThrow("did not return a video ID");
     expect(JSON.parse(store.values.get("upload:" + token)!).videoId).toBeUndefined();
   });
 
@@ -72,8 +71,7 @@ describe("upload API safety and resumability", () => {
     const store = new MemoryStore();
     store.values.set("upload:" + token, JSON.stringify(session({ uploadUrl: "https://www.googleapis.com/upload/youtube/v3/session", totalBytes: 262144, contentType: "video/mp4", nextOffset: 0 })));
     const yt = { getVideoUploadOffset: async () => ({ complete: true, nextOffset: 262144, video: {} }) } as unknown as YouTubeClient;
-    const response = await handleUploadApi(new Request("https://worker.test/upload-api/" + token), token, store, yt);
-    expect(response.status).toBe(500);
+    await expect(handleUploadApi(new Request("https://worker.test/upload-api/" + token), token, store, yt)).rejects.toThrow("without a video ID");
     expect(JSON.parse(store.values.get("upload:" + token)!).videoId).toBeUndefined();
   });
 });
