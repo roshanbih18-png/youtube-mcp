@@ -16,8 +16,9 @@ export async function handleUploadApi(request: Request, token: string, store: Up
       const remote = await yt.getVideoUploadOffset(session.uploadUrl, session.totalBytes);
       session.nextOffset = remote.nextOffset;
       if (remote.complete) {
-        session.videoId = remote.video?.id;
-        session.videoUrl = remote.video?.id ? "https://youtu.be/" + remote.video.id : undefined;
+        if (!remote.video?.id) throw new Error("YouTube reported a completed upload without a video ID. The session was not marked complete.");
+        session.videoId = remote.video.id;
+        session.videoUrl = "https://youtu.be/" + remote.video.id;
         session.completedAt = Date.now();
       }
       await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
@@ -48,8 +49,9 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   if (end + 1 < total && bytes.byteLength % (256 * 1024) !== 0) return json({ error: "Non-final chunks must be multiples of 256 KB." }, 400);
   const result = await yt.uploadVideoChunk(session.uploadUrl, bytes, start, total, session.contentType);
   if (result.complete) {
-    session.videoId = result.video?.id;
-    session.videoUrl = result.video?.id ? "https://youtu.be/" + result.video.id : undefined;
+    if (!result.video?.id) throw new Error("YouTube completed the upload but did not return a video ID. The session was not marked complete.");
+    session.videoId = result.video.id;
+    session.videoUrl = "https://youtu.be/" + result.video.id;
     session.completedAt = Date.now();
     session.nextOffset = total;
     await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
