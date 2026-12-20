@@ -80,10 +80,10 @@ describe("YouTube resumable upload initialization", () => {
   it("requests Private visibility when creating the upload session", async () => {
     const originalFetch = globalThis.fetch;
     let requestBody: any;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (_input: any, init?: RequestInit) => {
       requestBody = JSON.parse(String(init?.body));
       return new Response(null, { status: 200, headers: { Location: "https://www.googleapis.com/upload/youtube/v3/session/abc" } });
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
     try {
       const client = new YouTubeClient(async () => "test-access-token");
       await client.beginVideoUpload({ title: "Test", description: "", categoryId: "22" }, 1000, "video/mp4");
