@@ -134,7 +134,9 @@ export const TOOLS: ToolDef[] = [
     handler: async (ctx, { title, description = "", tags = [], categoryId = "22" }) => {
       if (!ctx.uploads || !ctx.uploadPageUrl) throw new Error("Secure upload storage is not configured.");
       if (typeof title !== "string" || title.length < 1 || title.length > 100) throw new Error("Title must be 1–100 characters.");
-      if (description.length > 5000) throw new Error("Description must be 5000 characters or fewer.");
+      if (typeof description !== "string" || description.length > 5000) throw new Error("Description must be a string of 5000 characters or fewer.");
+      if (!Array.isArray(tags) || tags.length > 500 || tags.some((tag) => typeof tag !== "string" || tag.length > 500)) throw new Error("Tags must be a list of at most 500 text values, each no longer than 500 characters.");
+      if (typeof categoryId !== "string" || !/^\\d{1,3}$/.test(categoryId || "22")) throw new Error("Category ID must be a numeric YouTube category ID.");
       const bytes = new Uint8Array(24);
       crypto.getRandomValues(bytes);
       const token = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
