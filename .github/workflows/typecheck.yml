@@ -1,0 +1,22 @@
+name: Typecheck
+on:
+  push:
+    branches:
+      - youtube-upload-approval
+  pull_request:
+    branches:
+      - youtube-upload-approval
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
