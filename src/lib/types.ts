@@ -23,8 +23,26 @@ export interface LocalFile {
   contentType: string;
 }
 
+export interface UploadSession {
+  uploadUrl?: string;
+  metadata: { title: string; description: string; tags?: string[]; categoryId: string };
+  totalBytes?: number;
+  contentType?: string;
+  nextOffset?: number;
+  createdAt: number;
+  videoId?: string;
+  videoUrl?: string;
+  completedAt?: number;
+}
+export interface UploadSessionStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
 export interface ToolContext {
   yt: YouTubeClient;
+  uploads?: UploadSessionStore;
+  uploadPageUrl?: string;
   readLocalFile?: (path: string) => Promise<LocalFile>;
 }
 
