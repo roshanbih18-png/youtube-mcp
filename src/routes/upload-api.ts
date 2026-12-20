@@ -11,7 +11,19 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   const sessionLifetime = (session.completedAt || session.uploadUrl) ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
   if (Date.now() - session.createdAt > sessionLifetime) { await store.delete(key); return json({ error: "Upload link expired." }, 410); }
   if (session.videoId && request.method === "PUT") return json({ complete: true, nextOffset: session.totalBytes, videoId: session.videoId, url: session.videoUrl });
-  if (request.method === "GET") return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes, complete: Boolean(session.videoId), videoId: session.videoId, url: session.videoUrl });
+  if (request.method === "GET") {
+    if (session.uploadUrl && !session.videoId && session.totalBytes) {
+      const remote = await yt.getVideoUploadOffset(session.uploadUrl, session.totalBytes);
+      session.nextOffset = remote.nextOffset;
+      if (remote.complete) {
+        session.videoId = remote.video?.id;
+        session.videoUrl = remote.video?.id ? "https://youtu.be/" + remote.video.id : undefined;
+        session.completedAt = Date.now();
+      }
+      await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
+    }
+    return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes, complete: Boolean(session.videoId), videoId: session.videoId, url: session.videoUrl });
+  }
   if (request.method === "POST" && new URL(request.url).pathname.endsWith("/start")) {
     if (session.uploadUrl) return json({ error: "Upload has already started." }, 409);
     let input: any;
