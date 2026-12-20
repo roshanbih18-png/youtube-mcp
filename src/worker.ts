@@ -88,7 +88,7 @@ export default {
 
       case url.pathname.startsWith("/upload-api/"): {
         const rest = url.pathname.slice("/upload-api/".length);
-        const token = rest.split("/")[0];
+        const token = rest.split("/")[0] ?? "";
         const yt = new YouTubeClient(() => oauth.getAccessToken());
         return handleUploadApi(request, token, env.TOKENS, yt);
       }
