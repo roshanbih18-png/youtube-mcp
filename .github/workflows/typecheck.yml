@@ -2,9 +2,11 @@ name: Typecheck
 on:
   push:
     branches:
+      - main
       - youtube-upload-approval
   pull_request:
     branches:
+      - main
       - youtube-upload-approval
   workflow_dispatch:
 permissions:
