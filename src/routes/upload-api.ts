@@ -8,7 +8,7 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   const raw = await store.get(key);
   if (!raw) return json({ error: "This upload link has expired or was already used. Create a new one in Claude." }, 410);
   let session = JSON.parse(raw) as UploadSession;
-  const sessionLifetime = session.completedAt ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+  const sessionLifetime = (session.completedAt || session.uploadUrl) ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
   if (Date.now() - session.createdAt > sessionLifetime) { await store.delete(key); return json({ error: "Upload link expired." }, 410); }
   if (session.videoId && request.method === "PUT") return json({ complete: true, nextOffset: session.totalBytes, videoId: session.videoId, url: session.videoUrl });
   if (request.method === "GET") return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes, complete: Boolean(session.videoId), videoId: session.videoId, url: session.videoUrl });
@@ -22,7 +22,7 @@ export async function handleUploadApi(request: Request, token: string, store: Up
     if (!/^video\/[a-zA-Z0-9.+-]+$/.test(contentType)) return json({ error: "A valid video MIME type is required." }, 400);
     const uploadUrl = await yt.beginVideoUpload(session.metadata, totalBytes, contentType);
     session = { ...session, uploadUrl, totalBytes, contentType, nextOffset: 0 };
-    await store.put(key, JSON.stringify(session), { expirationTtl: 3600 });
+    await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
     return json({ started: true, nextOffset: 0, totalBytes });
   }
   if (request.method !== "PUT" || !session.uploadUrl || !session.totalBytes || !session.contentType) return json({ error: "Upload is not ready." }, 400);
@@ -44,7 +44,7 @@ export async function handleUploadApi(request: Request, token: string, store: Up
     return json({ complete: true, nextOffset: total, videoId: session.videoId, title: result.video?.snippet?.title, privacy: result.video?.status?.privacyStatus ?? "private", url: session.videoUrl });
   }
   session.nextOffset = result.nextOffset;
-  await store.put(key, JSON.stringify(session), { expirationTtl: 3600 });
+  await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
   return json({ complete: false, nextOffset: result.nextOffset });
 }
 function json(value: unknown, status = 200): Response { return Response.json(value, { status, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }); }
