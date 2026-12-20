@@ -172,3 +172,38 @@ describe("publishing approval safeguards", () => {
     expect(result.approvedAction).toBe("published");
   });
 });
+
+describe("upload link metadata validation", () => {
+  it("rejects oversized titles and descriptions before writing a session", async () => {
+    let writes = 0;
+    const ctx = {
+      uploads: { put: async () => { writes++; }, get: async () => null, delete: async () => {} },
+      uploadPageUrl: "https://worker.test",
+      yt: {} as YouTubeClient,
+    } as any;
+    const tool = findTool("create_video_upload_link")!;
+    await expect(tool.handler(ctx, { title: "x".repeat(101) })).rejects.toThrow("1–100 characters");
+    await expect(tool.handler(ctx, { title: "Valid", description: "x".repeat(5001) })).rejects.toThrow("5000 characters");
+    expect(writes).toBe(0);
+  });
+
+  it("creates a one-hour upload session with the requested metadata", async () => {
+    let saved: any;
+    const ctx = {
+      uploads: { put: async (_key: string, value: string, options: any) => { saved = { value: JSON.parse(value), options }; }, get: async () => null, delete: async () => {} },
+      uploadPageUrl: "https://worker.test",
+      yt: {} as YouTubeClient,
+    } as any;
+    const result: any = await findTool("create_video_upload_link")!.handler(ctx, { title: "Valid", description: "desc", tags: ["one"], categoryId: "22" });
+    expect(result.privacy).toBe("private");
+    expect(saved.options.expirationTtl).toBe(3600);
+    expect(saved.value.metadata.title).toBe("Valid");
+    expect(result.uploadUrl.startsWith("https://worker.test/upload/")).toBe(true);
+  });
+});
+
+describe("existing analytics tools", () => {
+  it("keeps all analytics tools registered", () => {
+    for (const name of ["video_stats", "top_videos", "channel_analytics"]) expect(findTool(name)).toBeDefined();
+  });
+});
