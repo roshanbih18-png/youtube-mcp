@@ -9,7 +9,7 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   if (!raw) return json({ error: "This upload link has expired or was already used. Create a new one in Claude." }, 410);
   let session = JSON.parse(raw) as UploadSession;
   if (Date.now() - session.createdAt > 60 * 60 * 1000) { await store.delete(key); return json({ error: "Upload link expired." }, 410); }
-  if (request.method === "GET") return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes });
+  if (request.method === "GET") return json({ started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, totalBytes: session.totalBytes, complete: Boolean(session.videoId), videoId: session.videoId, url: session.videoUrl });
   if (request.method === "POST" && new URL(request.url).pathname.endsWith("/start")) {
     if (session.uploadUrl) return json({ error: "Upload has already started." }, 409);
     let input: any;
@@ -34,8 +34,12 @@ export async function handleUploadApi(request: Request, token: string, store: Up
   if (end + 1 < total && bytes.byteLength % (256 * 1024) !== 0) return json({ error: "Non-final chunks must be multiples of 256 KB." }, 400);
   const result = await yt.uploadVideoChunk(session.uploadUrl, bytes, start, total, session.contentType);
   if (result.complete) {
-    await store.delete(key);
-    return json({ complete: true, nextOffset: total, videoId: result.video?.id, title: result.video?.snippet?.title, privacy: result.video?.status?.privacyStatus ?? "private", url: result.video?.id ? "https://youtu.be/" + result.video.id : undefined });
+    session.videoId = result.video?.id;
+    session.videoUrl = result.video?.id ? "https://youtu.be/" + result.video.id : undefined;
+    session.completedAt = Date.now();
+    session.nextOffset = total;
+    await store.put(key, JSON.stringify(session), { expirationTtl: 86400 });
+    return json({ complete: true, nextOffset: total, videoId: session.videoId, title: result.video?.snippet?.title, privacy: result.video?.status?.privacyStatus ?? "private", url: session.videoUrl });
   }
   session.nextOffset = result.nextOffset;
   await store.put(key, JSON.stringify(session), { expirationTtl: 3600 });
