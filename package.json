@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "bun test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

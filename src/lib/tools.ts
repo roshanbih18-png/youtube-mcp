@@ -48,6 +48,9 @@ async function updateVideoFields(
   fields: VideoFields,
 ) {
   const v = await getVideo(ctx, videoId, "snippet,status");
+  if (fields.privacy && fields.privacy !== "private") {
+    throw new Error("Public or unlisted publishing is blocked here. Use approve_video_publish only after the channel owner explicitly approves this specific video.");
+  }
   const snippet = {
     ...v.snippet,
     title: fields.title ?? v.snippet.title,
@@ -123,6 +126,62 @@ const destructive = (
 ): ToolDef => ({ ...def, readOnly: false, destructive: true });
 
 export const TOOLS: ToolDef[] = [
+
+  write({
+    name: "create_video_upload_link",
+    description: "Create a one-hour, single-use upload link for the owner's phone. The video is always uploaded Private. Ask the owner to open the returned link and select the MP4. Do not claim to inspect the video file. Never publish automatically.",
+    inputSchema: obj({ title: str, description: str, tags: strArray, categoryId: str }, ["title"]),
+    handler: async (ctx, { title, description = "", tags = [], categoryId = "22" }) => {
+      if (!ctx.uploads || !ctx.uploadPageUrl) throw new Error("Secure upload storage is not configured.");
+      if (typeof title !== "string" || title.length < 1 || title.length > 100) throw new Error("Title must be 1–100 characters.");
+      if (typeof description !== "string" || description.length > 5000) throw new Error("Description must be a string of 5000 characters or fewer.");
+      if (!Array.isArray(tags) || tags.length > 500 || tags.some((tag) => typeof tag !== "string" || tag.length > 500)) throw new Error("Tags must be a list of at most 500 text values, each no longer than 500 characters.");
+      if (typeof categoryId !== "string" || ! /^[0-9]{1,3}$/.test(categoryId || "22")) throw new Error("Category ID must be a numeric YouTube category ID.");
+      const bytes = new Uint8Array(24);
+      crypto.getRandomValues(bytes);
+      const token = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      await ctx.uploads.put("upload:" + token, JSON.stringify({
+        metadata: { title, description, tags, categoryId: categoryId || "22" },
+        createdAt: Date.now(),
+      }), { expirationTtl: 3600 });
+      return { uploadUrl: ctx.uploadPageUrl + "/upload/" + token, expiresInMinutes: 60, privacy: "private", instructions: "Open this link on your phone, select the downloaded MP4, and keep the page open until complete." };
+    },
+  }),
+  readOnly({
+    name: "check_video_upload",
+    description: "Check whether a phone upload link has finished. Use the 48-character token from the upload URL returned by create_video_upload_link. Returns the video URL once the upload completes; uploaded videos remain Private.",
+    inputSchema: obj({ uploadToken: str }, ["uploadToken"]),
+    handler: async (ctx, { uploadToken }) => {
+      if (!ctx.uploads) throw new Error("Upload storage is not configured.");
+      if (!/^[a-f0-9]{48}$/.test(uploadToken)) throw new Error("Invalid upload token.");
+      const raw = await ctx.uploads.get("upload:" + uploadToken);
+      if (!raw) throw new Error("Upload link expired. Create a new upload link.");
+      const session = JSON.parse(raw);
+      return session.videoId
+        ? { complete: true, videoId: session.videoId, url: session.videoUrl, privacy: "private", completedAt: session.completedAt }
+        : { complete: false, started: Boolean(session.uploadUrl), nextOffset: session.nextOffset ?? 0, message: "Upload is not complete yet." };
+    },
+  }),
+  destructive({
+    name: "approve_video_publish",
+    description: "PUBLISHING GATE: Call this only after the channel owner has explicitly said to publish this exact video (or explicitly approved its scheduled date/time). This action changes a Private video to Public immediately, or schedules it while keeping it Private until publishAt. Never infer approval from general requests.",
+    inputSchema: obj({ videoId: str, publishAt: str }, ["videoId"]),
+    handler: async (ctx, { videoId, publishAt }) => {
+      const v = await getVideo(ctx, videoId, "snippet,status");
+      if (v.status?.privacyStatus !== "private") throw new Error("Only a currently Private video can pass the publishing approval gate.");
+      const status: any = { privacyStatus: publishAt ? "private" : "public" };
+      if (publishAt) {
+        const date = new Date(publishAt);
+        if (!Number.isFinite(date.getTime()) || date.getTime() < Date.now() + 15 * 60 * 1000) throw new Error("Scheduled publish time must be at least 15 minutes in the future.");
+        status.publishAt = date.toISOString();
+      }
+      const updated = await ctx.yt.data("PUT", "videos", {
+        query: { part: "snippet,status" },
+        body: { id: videoId, snippet: v.snippet, status: { ...v.status, ...status } },
+      });
+      return { videoId, title: updated.snippet.title, privacy: updated.status?.privacyStatus, publishAt: updated.status?.publishAt, url: videoUrl(videoId), approvedAction: publishAt ? "scheduled" : "published" };
+    },
+  }),
   readOnly({
     name: "my_channel",
     description:
@@ -202,7 +261,7 @@ export const TOOLS: ToolDef[] = [
   write({
     name: "update_video",
     description:
-      "Update a video's title, description, tags, and/or privacy. Only provided fields change.",
+      "Update a video's title, description, tags, and/or set it Private. Public/unlisted transitions are blocked; use approve_video_publish only after the channel owner explicitly approves this specific video.",
     inputSchema: obj(
       {
         videoId: str,
