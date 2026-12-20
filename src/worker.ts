@@ -3,6 +3,8 @@ import type { ToolContext } from "./lib/types";
 import { YouTubeClient } from "./lib/youtube";
 import { handleMcpRequest } from "./routes/mcp-http";
 import { statusPage } from "./routes/pages";
+import { uploadPage } from "./routes/upload-page";
+import { handleUploadApi } from "./routes/upload-api";
 import { KVTokenStore, type KVNamespaceLite } from "./stores/kv";
 
 interface Env {
@@ -65,8 +67,30 @@ export default {
       case url.pathname === `/mcp/${env.MCP_PATH_TOKEN}`: {
         const ctx: ToolContext = {
           yt: new YouTubeClient(() => oauth.getAccessToken()),
+          uploads: env.TOKENS,
+          uploadPageUrl: url.origin,
         };
         return handleMcpRequest(request, ctx);
+      }
+
+      case url.pathname.startsWith("/upload/"): {
+        const token = url.pathname.slice("/upload/".length);
+        if (!/^[a-f0-9]{48}$/.test(token)) return new Response("Not Found", { status: 404 });
+        return new Response(uploadPage(token), {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+
+      case url.pathname.startsWith("/upload-api/"): {
+        const rest = url.pathname.slice("/upload-api/".length);
+        const token = rest.split("/")[0];
+        const yt = new YouTubeClient(() => oauth.getAccessToken());
+        return handleUploadApi(request, token, env.TOKENS, yt);
       }
 
       default:
