@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { handleUploadApi } from "../src/routes/upload-api";
 import { YouTubeClient } from "../src/lib/youtube";
+import { findTool, TOOLS } from "../src/lib/tools";
 import type { UploadSessionStore } from "../src/lib/types";
 
 class MemoryStore implements UploadSessionStore {
@@ -103,5 +104,71 @@ describe("YouTube resumable upload initialization", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+
+describe("publishing approval safeguards", () => {
+  const video = (privacyStatus = "private") => ({
+    id: "abcdefghijk",
+    snippet: { title: "Test video", description: "", categoryId: "22" },
+    status: { privacyStatus },
+  });
+
+  it("exposes publishing as a destructive MCP action", () => {
+    const tool = findTool("approve_video_publish");
+    expect(tool?.destructive).toBe(true);
+    expect(tool?.readOnly).toBe(false);
+    expect(tool?.description).toContain("explicitly said to publish this exact video");
+  });
+
+  it("blocks changing a video's privacy through the ordinary update tool", async () => {
+    let putCalled = false;
+    const ctx = {
+      yt: { data: async (method: string) => {
+        if (method === "GET") return { items: [video()] };
+        putCalled = true;
+        return {};
+      } },
+    } as any;
+    const tool = findTool("update_video")!;
+    await expect(tool.handler(ctx, { videoId: "abcdefghijk", privacy: "public" })).rejects.toThrow("Public or unlisted publishing is blocked");
+    expect(putCalled).toBe(false);
+  });
+
+  it("refuses approval for a video that is not Private", async () => {
+    const ctx = { yt: { data: async (method: string) => method === "GET" ? { items: [video("unlisted")] } : {} } } as any;
+    await expect(findTool("approve_video_publish")!.handler(ctx, { videoId: "abcdefghijk" })).rejects.toThrow("Only a currently Private video");
+  });
+
+  it("requires scheduled publishing to be at least 15 minutes in the future", async () => {
+    const ctx = { yt: { data: async () => ({ items: [video()] }) } } as any;
+    await expect(findTool("approve_video_publish")!.handler(ctx, { videoId: "abcdefghijk", publishAt: new Date(Date.now() + 60_000).toISOString() })).rejects.toThrow("at least 15 minutes");
+  });
+
+  it("keeps scheduled videos Private until their scheduled time", async () => {
+    let updateBody: any;
+    const ctx = { yt: { data: async (method: string, _path: string, options?: any) => {
+      if (method === "GET") return { items: [video()] };
+      updateBody = options.body;
+      return { snippet: { title: "Test video" }, status: updateBody.status };
+    } } } as any;
+    const publishAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const result: any = await findTool("approve_video_publish")!.handler(ctx, { videoId: "abcdefghijk", publishAt });
+    expect(updateBody.status.privacyStatus).toBe("private");
+    expect(result.approvedAction).toBe("scheduled");
+    expect(result.privacy).toBe("private");
+  });
+
+  it("publishes only through the dedicated approval action", async () => {
+    let updateBody: any;
+    const ctx = { yt: { data: async (method: string, _path: string, options?: any) => {
+      if (method === "GET") return { items: [video()] };
+      updateBody = options.body;
+      return { snippet: { title: "Test video" }, status: updateBody.status };
+    } } } as any;
+    const result: any = await findTool("approve_video_publish")!.handler(ctx, { videoId: "abcdefghijk" });
+    expect(updateBody.status.privacyStatus).toBe("public");
+    expect(result.approvedAction).toBe("published");
   });
 });
