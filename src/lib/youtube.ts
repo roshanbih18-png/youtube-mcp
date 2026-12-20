@@ -58,7 +58,6 @@ export class YouTubeClient {
       method: "PUT",
       headers: {
         Authorization: `Bearer ${await this.getToken()}`,
-        "Content-Length": "0",
         "Content-Range": `bytes */${total}`,
       },
     });
